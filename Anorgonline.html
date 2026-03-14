@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Názvosloví anorganické chemie - Mgr. Jakub Šturala</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; max-width: 850px; margin: 20px auto; background-color: #f0f4f8; color: #2c3e50; }
+        .container { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        h1 { color: #2980b9; border-bottom: 3px solid #2980b9; padding-bottom: 10px; text-align: center; }
+        .setup-section { background: #e8f1f8; padding: 20px; border-radius: 10px; margin-bottom: 25px; border: 1px solid #d1dce5; }
+        .question-card { background: #fff; border: 1px solid #d1d9e0; border-left: 8px solid #2980b9; padding: 15px; margin: 15px 0; border-radius: 5px; }
+        input[type="text"], input[type="number"] { padding: 10px; border: 2px solid #bdc3c7; border-radius: 4px; font-size: 1rem; width: 100%; box-sizing: border-box; }
+        .q-input { margin-top: 10px; border-color: #3498db !important; }
+        button { padding: 12px 25px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-start { background: #2980b9; color: white; width: 100%; }
+        .btn-send { background: #27ae60; color: white; width: 100%; font-size: 1.2rem; margin-top: 20px; }
+        .hidden { display: none; }
+        .status-msg { color: #d35400; font-weight: bold; text-align: center; margin-top: 10px; }
+        sub { font-size: 0.8em; vertical-align: sub; line-height: 0; }
+        
+        .res-table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; }
+        .res-table th, .res-table td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        .res-table th { background-color: #2980b9; color: white; }
+        .correct { background-color: #d4edda; }
+        .wrong { background-color: #f8d7da; }
+        .result-summary { text-align: center; padding: 20px; margin-bottom: 20px; border-radius: 10px; background: #f8f9fa; border: 2px solid #2980b9; }
+
+        footer { margin-top: 40px; text-align: center; font-size: 0.9rem; color: #7f8c8d; border-top: 1px solid #ecf0f1; padding-top: 15px; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🧪 Názvosloví anorganické chemie</h1>
+
+    <div id="setupArea" class="setup-section">
+        <h3>Příprava pro žáka</h3>
+        <p>Jméno a příjmení: <input type="text" id="studentName" placeholder="Jan Novák"></p>
+        <p>Počet otázek: <input type="number" id="qCount" value="10" min="1" max="50"></p>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0;">
+            <label><input type="checkbox" id="c_ox" checked> Oxidy</label>
+            <label><input type="checkbox" id="c_ha" checked> Halogenidy</label>
+            <label><input type="checkbox" id="c_su" checked> Sulfidy</label>
+            <label><input type="checkbox" id="c_hy" checked> Hydroxidy</label>
+            <label><input type="checkbox" id="c_ky" checked> Kyseliny</label>
+        </div>
+        <button class="btn-start" onclick="startTest()">SPUSTIT TEST</button>
+    </div>
+
+    <div id="testArea" class="hidden">
+        <h2 id="studentTitle"></h2>
+        <div id="questionsList"></div>
+        <button id="submitBtn" class="btn-send" onclick="finishAndSend()">ODEVZDAT VÝSLEDKY</button>
+        <p id="status" class="status-msg"></p>
+    </div>
+
+    <footer>
+        © Mgr. Jakub Šturala
+    </footer>
+</div>
+
+<script>
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwo-4qWb75lG23d0fnRJdQQSIuyzxdDy4d1OIk3CsYLaG2RnjGRSemMU0tKj89baFSX5w/exec";
+
+const prvkyOriginal = [
+    { s: "Na", n: "sod", ox: [1] }, { s: "K", n: "drasel", ox: [1] }, { s: "Li", n: "lith", ox: [1] },
+    { s: "Ca", n: "vápen", ox: [2] }, { s: "Mg", n: "hořeč", ox: [2] }, { s: "Ba", n: "barn", ox: [2] },
+    { s: "Al", n: "hlinit", ox: [3] }, { s: "Fe", n: "želez", ox: [2, 3] },
+    { s: "C", n: "uhlič", ox: [4] }, { s: "Si", n: "křemič", ox: [4] }, { s: "Sn", n: "cínič", ox: [4] },
+    { s: "P", n: "fosfor", ox: [5] }, { s: "N", n: "dus", ox: [3, 5] }, 
+    { s: "As", n: "arsenič", ox: [3, 5] }, { s: "Sb", n: "antimonič", ox: [3, 5] },
+    { s: "S", n: "sír", nAlt: "siřič", ox: [4, 6] },
+    { s: "Mn", n: "mangan", nAlt: "manganič", ox: [4, 6, 7] },
+    { s: "Cr", n: "chrom", ox: [3, 6] }, { s: "Cl", n: "chlor", ox: [1, 3, 5, 7] }
+];
+
+let usedPrvky = [];
+let usedOxLevels = [];
+const halogeny = [{ s: "Cl", n: "Chlorid" }, { s: "F", n: "Fluorid" }, { s: "Br", n: "Bromid" }, { s: "I", n: "Jodid" }];
+const konP = ["", "ný", "natý", "itý", "ičitý", "ečný", "ový", "istý", "ičelý"];
+const konK = ["", "ná", "natá", "itá", "ičitá", "ečná", "ová", "istá", "ičelá"];
+
+let currentQuestions = [];
+
+function formatFormula(text) {
+    if (!text) return "";
+    return text.replace(/(\d+)/g, '<sub>$1</sub>');
+}
+
+function buildName(p, ox, skupina) {
+    let isK = (skupina === "kyseliny");
+    let suf = isK ? konK[ox] : konP[ox];
+    let root = p.n;
+
+    // PRAVIDLO: Pokud kmen končí na 'n' a přípona začíná na 'n', jedno 'n' se maže (vápen-natý -> vápenatý)
+    if (root.endsWith("n") && suf.startsWith("n")) {
+        root = root.slice(0, -1);
+    }
+    
+    // PRAVIDLO: U koncovky -ičitý/á se n nezdvojuje (cín-ičitý -> cíničitý)
+    if (root.endsWith("n") && (suf.startsWith("i") || suf.startsWith("í"))) {
+        root = root.slice(0, -1);
+    }
+
+    if (ox === 4 && p.nAlt) root = p.nAlt;
+    
+    if (ox === 5) {
+        if (p.s === "N" || p.s === "As" || p.s === "Sb") suf = isK ? "ná" : "ičný";
+        if (p.s === "P") suf = isK ? "ná" : "ečný";
+        if (p.s === "Cl" || p.s === "Br" || p.s === "I") suf = isK ? "ečná" : "ečný";
+    }
+
+    // Odstranění duplicity slabik (např. mangan-anič -> manganič)
+    if (root.endsWith("it") && suf.startsWith("it")) suf = suf.substring(2);
+    if (root.endsWith("ič") && suf.startsWith("ič")) suf = suf.substring(2);
+    if (root.endsWith("ov") && suf.startsWith("ov")) suf = suf.substring(2);
+
+    let res = root + suf;
+    if (skupina === "kyseliny") return "Kyselina " + res;
+    if (skupina === "oxidy") return "Oxid " + res;
+    if (skupina === "sulfidy") return "Sulfid " + res;
+    if (skupina === "hydroxidy") return "Hydroxid " + res;
+    return res;
+}
+
+function generateUnique() {
+    let pool = [];
+    if (document.getElementById('c_ox').checked) pool.push('ox');
+    if (document.getElementById('c_ha').checked) pool.push('ha');
+    if (document.getElementById('c_su').checked) pool.push('su');
+    if (document.getElementById('c_hy').checked) pool.push('hy');
+    if (document.getElementById('c_ky').checked) pool.push('ky');
+    if (pool.length === 0) pool = ['ox'];
+
+    let availablePrvky = prvkyOriginal.filter(p => !usedPrvky.includes(p.s));
+    if (availablePrvky.length === 0) { usedPrvky = []; availablePrvky = prvkyOriginal; }
+
+    let p, o, typ;
+    let attempts = 0;
+
+    do {
+        p = availablePrvky[Math.floor(Math.random() * availablePrvky.length)];
+        o = p.ox[Math.floor(Math.random() * p.ox.length)];
+        typ = pool[Math.floor(Math.random() * pool.length)];
+        attempts++;
+    } while (usedOxLevels.includes(o) && attempts < 20);
+
+    usedPrvky.push(p.s);
+    usedOxLevels.push(o);
+    if (usedOxLevels.length >= 7) usedOxLevels.shift(); 
+
+    let zadani, spravne;
+    if (typ === 'ky') {
+        let h = (o % 2 === 0) ? 2 : 1;
+        let oxC = (o + h) / 2;
+        zadani = `H${h > 1 ? h : ""}${p.s}O${oxC > 1 ? oxC : ""}`;
+        spravne = buildName(p, o, "kyseliny");
+    } else if (typ === 'ha') {
+        let h = halogeny[Math.floor(Math.random() * halogeny.length)];
+        zadani = `${p.s}${h.s}${o > 1 ? o : ""}`;
+        spravne = `${h.n} ${buildName(p, o, "zaklad")}`;
+    } else if (typ === 'hy') {
+        zadani = `${p.s}(OH)${o > 1 ? o : ""}`;
+        spravne = buildName(p, o, "hydroxidy");
+    } else {
+        let symB = (typ === 'su' ? "S" : "O");
+        let x = 2, y = o;
+        if (y % 2 === 0) { x = 1; y /= 2; }
+        zadani = `${p.s}${x > 1 ? x : ""}${symB}${y > 1 ? y : ""}`;
+        spravne = buildName(p, o, (typ === 'su' ? "sulfidy" : "oxidy"));
+    }
+
+    let isFormulaTask = Math.random() > 0.5;
+    return { zadani: isFormulaTask ? zadani : spravne, spravne: isFormulaTask ? spravne : zadani, isNaming: isFormulaTask };
+}
+
+function startTest() {
+    let name = document.getElementById('studentName').value.trim();
+    if (!name) return alert("Zadej své jméno!");
+    usedPrvky = [];
+    usedOxLevels = [];
+    currentQuestions = [];
+    let list = document.getElementById('questionsList');
+    list.innerHTML = "";
+    let count = document.getElementById('qCount').value;
+    for (let i = 0; i < count; i++) {
+        let q = generateUnique();
+        currentQuestions.push(q);
+        let displayZadani = q.isNaming ? formatFormula(q.zadani) : q.zadani;
+        list.innerHTML += `<div class="question-card">${i+1}. Zadání: <strong>${displayZadani}</strong><br><input type="text" id="ans${i}" class="q-input" placeholder="Odpověď..." autocomplete="off"></div>`;
+    }
+    document.getElementById('studentTitle').innerText = "Žák: " + name;
+    document.getElementById('setupArea').classList.add('hidden');
+    document.getElementById('testArea').classList.remove('hidden');
+    window.scrollTo(0,0);
+}
+
+function finishAndSend() {
+    if (!confirm("Odevzdat test?")) return;
+    
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('status').innerText = "⏳ Odesílám výsledky...";
+    
+    let score = 0;
+    let log = [];
+    let reportRows = "";
+
+    currentQuestions.forEach((q, i) => {
+        let val = document.getElementById('ans'+i).value.trim();
+        
+        // OPRAVA: Case-insensitive (ignoruje velká/malá písmena)
+        let isOk = val.toLowerCase() === q.spravne.toLowerCase();
+        
+        if (isOk) score++;
+        
+        let displayZadani = q.isNaming ? formatFormula(q.zadani) : q.zadani;
+        let displaySpravne = !q.isNaming ? formatFormula(q.spravne) : q.spravne;
+        let displayMoje = !q.isNaming ? formatFormula(val) : val;
+
+        reportRows += `<tr class="${isOk ? 'correct' : 'wrong'}">
+            <td>${displayZadani}</td>
+            <td>${displayMoje || "---"}</td>
+            <td>${isOk ? "✅" : displaySpravne}</td>
+        </tr>`;
+
+        log.push(`${q.zadani}: ${val} (${isOk ? '✅' : '❌ ' + q.spravne})`);
+    });
+
+    const percent = Math.round((score / currentQuestions.length) * 100);
+
+    const payload = { 
+        name: document.getElementById('studentName').value, 
+        score: `${score}/${currentQuestions.length} (${percent}%)`, 
+        details: log.join(' | ') 
+    };
+
+    fetch(GOOGLE_SCRIPT_URL, { method: "POST", mode: "no-cors", body: JSON.stringify(payload) })
+    .then(() => {
+        let finalHtml = `
+            <div class="result-summary">
+                <h2>Výsledky odeslány</h2>
+                <p style="font-size: 1.5rem; margin: 10px 0;">Body: <strong>${score} z ${currentQuestions.length}</strong></p>
+                <p style="font-size: 1.2rem; color: #2980b9;">Úspěšnost: <strong>${percent}%</strong></p>
+            </div>
+            <table class="res-table">
+                <tr><th>Zadání</th><th>Tvoje odpověď</th><th>Správně</th></tr>
+                ${reportRows}
+            </table>
+            <button onclick="location.reload()" class="btn-start" style="margin-top:20px;">Zkusit znovu</button>
+        `;
+        document.getElementById('testArea').innerHTML = finalHtml;
+        window.scrollTo(0,0);
+    })
+    .catch(err => {
+        alert("Výsledky se nepodařilo odeslat, ale zde je přehled.");
+        document.getElementById('testArea').innerHTML = "<h3>Chyba spojení</h3>" + reportRows;
+    });
+}
+</script>
+</body>
+</html>
